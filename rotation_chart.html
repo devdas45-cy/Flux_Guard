@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FluxGuard — DNS Rotation Charts</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg-primary: #ffffff; --bg-secondary: #f5f5f4; --bg-tertiary: #edede9;
+    --text-primary: #1c1c1a; --text-secondary: #6b6b67; --text-tertiary: #9b9b97;
+    --border-light: rgba(0,0,0,0.10); --border-mid: rgba(0,0,0,0.18);
+    --accent: #0C447C; --accent-hover: #185FA5;
+    --red: #A32D2D; --red-bg: #FCEBEB;
+    --amber: #854F0B; --amber-bg: #FAEEDA;
+    --blue: #185FA5; --blue-bg: #E6F1FB;
+    --green: #3B6D11; --green-bg: #EAF3DE;
+    --purple: #3C3489; --purple-bg: #EEEDFE;
+    --radius-md: 8px; --radius-lg: 12px;
+    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-primary: #1c1c1a; --bg-secondary: #262624; --bg-tertiary: #2e2e2c;
+      --text-primary: #f0f0ec; --text-secondary: #a0a09c; --text-tertiary: #70706c;
+      --border-light: rgba(255,255,255,0.10); --border-mid: rgba(255,255,255,0.18);
+      --red-bg:#501313; --amber-bg:#412402; --blue-bg:#042C53; --green-bg:#173404; --purple-bg:#26215C;
+    }
+  }
+  body { font-family: var(--font); font-size: 14px; color: var(--text-primary); background: var(--bg-tertiary); min-height: 100vh; }
+
+  .topbar { background: var(--bg-primary); border-bottom: 0.5px solid var(--border-light); padding: 0 1.5rem; height: 56px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
+  .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+  .brand-icon { width: 30px; height: 30px; background: var(--accent); border-radius: 7px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 16px; }
+  .brand-name { font-size: 15px; font-weight: 500; }
+  .page-title { font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+  .nav-links { display: flex; gap: 4px; }
+  .nav-link { padding: 6px 12px; border-radius: var(--radius-md); font-size: 13px; color: var(--text-secondary); text-decoration: none; display: flex; align-items: center; gap: 6px; transition: background .15s, color .15s; }
+  .nav-link:hover { background: var(--bg-secondary); color: var(--text-primary); }
+  .nav-link.active { background: var(--blue-bg); color: var(--blue); }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: var(--radius-md); border: 0.5px solid var(--border-mid); background: var(--bg-primary); color: var(--text-primary); cursor: pointer; font-size: 13px; font-family: var(--font); transition: background .15s; }
+  .btn:hover { background: var(--bg-secondary); }
+  .btn.active { background: var(--blue-bg); border-color: var(--blue); color: var(--blue); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  .page { max-width: 1280px; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
+
+  /* ── Overview bar ── */
+  .overview-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 1.25rem; }
+  .overview-card { background: var(--bg-secondary); border-radius: var(--radius-md); padding: 12px 14px; cursor: pointer; border: 1.5px solid transparent; transition: border-color .15s; }
+  .overview-card:hover { border-color: var(--border-mid); }
+  .overview-card.selected { border-color: var(--accent); }
+  .ov-domain { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 6px; }
+  .ov-ips { font-size: 20px; font-weight: 500; }
+  .ov-sub { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+  .ov-bar { height: 3px; border-radius: 2px; margin-top: 8px; background: var(--border-light); overflow: hidden; }
+  .ov-fill { height: 100%; border-radius: 2px; }
+
+  /* ── Main chart card ── */
+  .card { background: var(--bg-primary); border: 0.5px solid var(--border-light); border-radius: var(--radius-lg); overflow: hidden; margin-bottom: 14px; }
+  .card-header { padding: 13px 16px; border-bottom: 0.5px solid var(--border-light); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
+  .card-title { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 7px; }
+  .card-title i { color: var(--text-secondary); font-size: 16px; }
+  .card-body { padding: 1.25rem; }
+
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .control-label { font-size: 12px; color: var(--text-secondary); }
+  .seg-group { display: flex; border: 0.5px solid var(--border-mid); border-radius: var(--radius-md); overflow: hidden; }
+  .seg { padding: 5px 12px; font-size: 12px; cursor: pointer; border-right: 0.5px solid var(--border-mid); background: var(--bg-primary); color: var(--text-secondary); transition: background .12s; }
+  .seg:last-child { border-right: none; }
+  .seg:hover { background: var(--bg-secondary); }
+  .seg.active { background: var(--blue-bg); color: var(--blue); font-weight: 500; }
+
+  .chart-area { position: relative; height: 300px; }
+  .chart-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--text-tertiary); font-size: 13px; }
+
+  /* ── Bottom grid ── */
+  .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  /* ── Sparkline table ── */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 9px 14px; font-size: 12px; font-weight: 500; color: var(--text-secondary); border-bottom: 0.5px solid var(--border-light); white-space: nowrap; }
+  td { padding: 9px 14px; border-bottom: 0.5px solid var(--border-light); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr.clickable:hover td { background: var(--bg-secondary); cursor: pointer; }
+
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 500; }
+  .badge.critical { background: var(--red-bg);    color: var(--red); }
+  .badge.high     { background: var(--amber-bg);  color: var(--amber); }
+  .badge.medium   { background: var(--blue-bg);   color: var(--blue); }
+  .badge.low      { background: var(--green-bg);  color: var(--green); }
+  .badge.flux     { background: var(--purple-bg); color: var(--purple); }
+
+  .mini-bar { height: 5px; border-radius: 3px; background: var(--bg-secondary); overflow: hidden; width: 80px; display: inline-block; vertical-align: middle; }
+  .mini-fill { height: 100%; border-radius: 3px; }
+
+  /* ── IP heatmap ── */
+  .heatmap { display: grid; gap: 3px; padding: 1rem; }
+  .heatmap-row { display: flex; align-items: center; gap: 6px; }
+  .heatmap-label { font-size: 11px; color: var(--text-secondary); width: 110px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+  .heatmap-cells { display: flex; gap: 3px; flex: 1; }
+  .heatmap-cell { height: 18px; flex: 1; border-radius: 3px; min-width: 8px; position: relative; cursor: default; }
+  .heatmap-cell:hover::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 4px); left: 50%; transform: translateX(-50%); background: var(--text-primary); color: var(--bg-primary); font-size: 11px; padding: 3px 7px; border-radius: 4px; white-space: nowrap; z-index: 10; pointer-events: none; }
+  .hm-0 { background: var(--bg-secondary); }
+  .hm-1 { background: #B5D4F4; }
+  .hm-2 { background: #378ADD; }
+  .hm-3 { background: #185FA5; }
+  .hm-4 { background: #A32D2D; }
+  .heatmap-legend { display: flex; align-items: center; gap: 6px; padding: 0 1rem 0.75rem; font-size: 11px; color: var(--text-tertiary); }
+  .hm-leg { width: 14px; height: 14px; border-radius: 3px; }
+
+  .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border-light); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .empty { padding: 2rem; text-align: center; color: var(--text-tertiary); font-size: 13px; }
+
+  @media (max-width: 860px) { .bottom-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<nav class="topbar">
+  <div style="display:flex;align-items:center;gap:16px;">
+    <a class="brand" href="dashboard.html">
+      <div class="brand-icon"><i class="ti ti-radar" aria-hidden="true"></i></div>
+      <span class="brand-name">FluxGuard</span>
+    </a>
+    <div class="nav-links">
+      <a class="nav-link" href="dashboard.html"><i class="ti ti-layout-dashboard" aria-hidden="true"></i> Dashboard</a>
+      <a class="nav-link active" href="#"><i class="ti ti-chart-line" aria-hidden="true"></i> DNS Charts</a>
+    </div>
+  </div>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <span style="font-size:12px;color:var(--text-secondary);" id="lastUpdated">—</span>
+    <button class="btn" onclick="refreshAll()"><i class="ti ti-refresh" aria-hidden="true"></i> Refresh</button>
+  </div>
+</nav>
+
+<main class="page">
+
+  <!-- ── Top rotating domains ── -->
+  <div style="margin-bottom:10px;font-size:12px;color:var(--text-secondary);display:flex;align-items:center;gap:6px;">
+    <i class="ti ti-flame" aria-hidden="true"></i> Top rotating domains — click to inspect
+  </div>
+  <div class="overview-bar" id="overviewBar">
+    <div style="padding:2rem;text-align:center;color:var(--text-tertiary);"><span class="spinner"></span></div>
+  </div>
+
+  <!-- ── Main rotation chart ── -->
+  <div class="card">
+    <div class="card-header">
+      <div class="card-title">
+        <i class="ti ti-chart-line" aria-hidden="true"></i>
+        <span id="chartTitle">DNS IP rotation over time</span>
+        <span id="fluxBadge" style="display:none;" class="badge flux">Fast-Flux</span>
+      </div>
+      <div class="controls">
+        <span class="control-label">Window:</span>
+        <div class="seg-group" id="hoursGroup">
+          <div class="seg" data-hours="1"  onclick="setHours(1,this)">1h</div>
+          <div class="seg active" data-hours="6" onclick="setHours(6,this)">6h</div>
+          <div class="seg" data-hours="24" onclick="setHours(24,this)">24h</div>
+          <div class="seg" data-hours="72" onclick="setHours(72,this)">3d</div>
+          <div class="seg" data-hours="168" onclick="setHours(168,this)">7d</div>
+        </div>
+        <span class="control-label" style="margin-left:6px;">Bucket:</span>
+        <div class="seg-group" id="bucketGroup">
+          <div class="seg" data-bkt="5"  onclick="setBucket(5,this)">5m</div>
+          <div class="seg" data-bkt="15" onclick="setBucket(15,this)">15m</div>
+          <div class="seg active" data-bkt="30" onclick="setBucket(30,this)">30m</div>
+          <div class="seg" data-bkt="60" onclick="setBucket(60,this)">1h</div>
+        </div>
+      </div>
+    </div>
+    <div class="card-body">
+      <!-- Legend -->
+      <div style="display:flex;gap:20px;margin-bottom:12px;font-size:12px;color:var(--text-secondary);">
+        <span style="display:flex;align-items:center;gap:5px;"><span style="width:20px;height:2px;background:#185FA5;display:inline-block;"></span> Unique IPs</span>
+        <span style="display:flex;align-items:center;gap:5px;"><span style="width:20px;height:2px;background:#854F0B;display:inline-block;border-top:2px dashed #854F0B;"></span> Avg TTL (×0.01s)</span>
+        <span style="display:flex;align-items:center;gap:5px;"><span style="width:10px;height:10px;background:rgba(163,45,45,0.15);display:inline-block;border-radius:2px;"></span> Fast-Flux threshold</span>
+      </div>
+      <div class="chart-area">
+        <canvas id="rotationChart" role="img" aria-label="DNS IP rotation time series chart showing unique IPs per time bucket"></canvas>
+        <div class="chart-empty" id="chartEmpty">
+          <i class="ti ti-click" style="font-size:28px;" aria-hidden="true"></i>
+          Select a domain above to view its rotation pattern
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Bottom grid ── -->
+  <div class="bottom-grid">
+
+    <!-- All domains rotation table -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><i class="ti ti-table" aria-hidden="true"></i> Rotation leaderboard</div>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Domain</th>
+              <th>IPs / hr</th>
+              <th>Avg TTL</th>
+              <th>Score</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody id="leaderBody">
+            <tr><td colspan="6" class="empty"><span class="spinner"></span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- IP heatmap -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><i class="ti ti-grid-dots" aria-hidden="true"></i> IP rotation heatmap — top 8 domains</div>
+      </div>
+      <div id="heatmapWrap">
+        <div class="empty"><span class="spinner"></span></div>
+      </div>
+      <div class="heatmap-legend">
+        <span>Low</span>
+        <div class="hm-leg hm-0"></div>
+        <div class="hm-leg hm-1"></div>
+        <div class="hm-leg hm-2"></div>
+        <div class="hm-leg hm-3"></div>
+        <div class="hm-leg hm-4"></div>
+        <span>High rotation</span>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+const API = window.location.protocol === 'file:' ? 'http://localhost:8000' : window.location.origin;
+let rotationChartInst = null;
+let selectedDomainId   = null;
+let selectedHours      = 6;
+let selectedBucket     = 30;
+let topDomains         = [];
+let isLoadingChart     = false;
+
+// ── helpers ───────────────────────────────────────────────────────────────────
+async function apiFetch(path) {
+  const r = await fetch(API + path);
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function timeLabel(iso) {
+  if (!iso) return '';
+  const d = new Date(iso + (iso.endsWith('Z') ? '' : 'Z'));
+  const h = d.getHours().toString().padStart(2,'0');
+  const m = d.getMinutes().toString().padStart(2,'0');
+  const day = d.toLocaleDateString('en-GB', {day:'numeric', month:'short'});
+  return selectedHours <= 6 ? `${h}:${m}` : `${day} ${h}:${m}`;
+}
+
+function severityColor(sev) {
+  return {critical:'#A32D2D',high:'#854F0B',medium:'#185FA5',low:'#3B6D11'}[sev]||'#888';
+}
+
+function hmClass(ips, max) {
+  if (!ips) return 'hm-0';
+  const r = ips / max;
+  if (r < 0.25) return 'hm-1';
+  if (r < 0.5)  return 'hm-2';
+  if (r < 0.75) return 'hm-3';
+  return 'hm-4';
+}
+
+// ── overview bar — only rebuild if domain list changed ────────────────────────
+async function loadOverview(forceRebuild = false) {
+  try {
+    const fresh = await apiFetch('/api/charts/top-rotating');
+
+    const sameIds = JSON.stringify(fresh.map(d=>d.id)) === JSON.stringify(topDomains.map(d=>d.id));
+
+    topDomains = fresh;
+
+    if (!fresh.length) {
+      document.getElementById('overviewBar').innerHTML =
+        '<div style="padding:1rem;color:var(--text-tertiary);font-size:13px;">No rotation data yet — waiting for DNS polls</div>';
+      return;
+    }
+
+    // Only rebuild cards if domain list changed or forced
+    if (!sameIds || forceRebuild) {
+      const maxIPs = Math.max(...fresh.map(d => d.unique_ips_1h || 0), 1);
+      document.getElementById('overviewBar').innerHTML = fresh.map(d => {
+        const ips = d.unique_ips_1h || 0;
+        const pct = Math.round((ips / maxIPs) * 100);
+        const col = severityColor(d.severity);
+        return `
+        <div class="overview-card ${selectedDomainId===d.id?'selected':''}"
+             onclick="selectDomain(${d.id},'${d.domain}',${!!d.is_fast_flux})">
+          <div class="ov-domain" title="${d.domain}">${d.domain}</div>
+          <div class="ov-ips" style="color:${col}">${ips}</div>
+          <div class="ov-sub">unique IPs/hr${d.is_fast_flux?' · ⚠ Flux':''}</div>
+          <div class="ov-bar"><div class="ov-fill" style="width:${pct}%;background:${col}"></div></div>
+        </div>`;
+      }).join('');
+    } else {
+      // Just update numbers in place — no DOM rebuild, no flicker
+      const maxIPs = Math.max(...fresh.map(d => d.unique_ips_1h || 0), 1);
+      document.querySelectorAll('.overview-card').forEach((card, i) => {
+        const d   = fresh[i];
+        if (!d) return;
+        const ips = d.unique_ips_1h || 0;
+        const pct = Math.round((ips / maxIPs) * 100);
+        const col = severityColor(d.severity);
+        card.querySelector('.ov-ips').textContent = ips;
+        card.querySelector('.ov-fill').style.width = pct + '%';
+        card.querySelector('.ov-fill').style.background = col;
+        card.classList.toggle('selected', selectedDomainId === d.id);
+      });
+    }
+
+    buildLeaderboard();
+  } catch { /* silent on refresh */ }
+}
+
+// ── select domain ─────────────────────────────────────────────────────────────
+function selectDomain(id, name, isFlux) {
+  selectedDomainId = id;
+  document.querySelectorAll('.overview-card').forEach((c, i) => {
+    c.classList.toggle('selected', topDomains[i]?.id === id);
+  });
+  document.getElementById('chartTitle').textContent = `IP rotation — ${name}`;
+  document.getElementById('fluxBadge').style.display = isFlux ? '' : 'none';
+  loadRotationChart();
+}
+
+function setHours(h, el) {
+  selectedHours = h;
+  document.querySelectorAll('#hoursGroup .seg').forEach(s => s.classList.remove('active'));
+  el.classList.add('active');
+  if (selectedDomainId) loadRotationChart();
+}
+
+function setBucket(b, el) {
+  selectedBucket = b;
+  document.querySelectorAll('#bucketGroup .seg').forEach(s => s.classList.remove('active'));
+  el.classList.add('active');
+  if (selectedDomainId) loadRotationChart();
+}
+
+// ── chart — update data in place, never destroy unless axes change ─────────────
+async function loadRotationChart() {
+  if (!selectedDomainId || isLoadingChart) return;
+  isLoadingChart = true;
+  document.getElementById('chartEmpty').style.display = 'none';
+
+  try {
+    const data   = await apiFetch(`/api/domains/${selectedDomainId}/rotation?hours=${selectedHours}&bucket_minutes=${selectedBucket}`);
+    const series = data.series || [];
+
+    if (!series.length) {
+      if (rotationChartInst) { rotationChartInst.destroy(); rotationChartInst = null; }
+      document.getElementById('chartEmpty').style.display = 'flex';
+      document.getElementById('chartEmpty').innerHTML =
+        '<i class="ti ti-clock" style="font-size:28px;"></i><span>No DNS records in this window yet</span>';
+      isLoadingChart = false;
+      return;
+    }
+
+    const labels = series.map(s => timeLabel(s.bucket));
+    const ips    = series.map(s => s.unique_ips || 0);
+    const ttls   = series.map(s => Math.round((s.avg_ttl || 0) * 0.01));
+    const thresh = labels.map(() => 8);
+
+    // If chart exists and label count matches — update data silently (no flicker)
+    if (rotationChartInst && rotationChartInst.data.labels.length === labels.length) {
+      rotationChartInst.data.labels = labels;
+      rotationChartInst.data.datasets[0].data = ips;
+      rotationChartInst.data.datasets[1].data = ttls;
+      rotationChartInst.data.datasets[2].data = thresh;
+      rotationChartInst.update('none'); // 'none' = skip animation on data update
+      isLoadingChart = false;
+      return;
+    }
+
+    // Full rebuild only when necessary (first load or bucket/window changed)
+    if (rotationChartInst) { rotationChartInst.destroy(); rotationChartInst = null; }
+
+    const isDark    = matchMedia('(prefers-color-scheme: dark)').matches;
+    const gridColor = isDark ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.06)';
+    const textColor = isDark ? '#a0a09c' : '#6b6b67';
+
+    rotationChartInst = new Chart(document.getElementById('rotationChart'), {
+      data: {
+        labels,
+        datasets: [
+          { type:'line', label:'Unique IPs', data:ips, borderColor:'#185FA5', backgroundColor:'rgba(24,95,165,0.10)', borderWidth:2.5, pointRadius:ips.length>40?0:3, pointHoverRadius:5, fill:true, tension:0.35, yAxisID:'y', order:1 },
+          { type:'line', label:'Avg TTL (×0.01s)', data:ttls, borderColor:'#854F0B', borderWidth:1.5, borderDash:[5,3], pointRadius:0, fill:false, tension:0.3, yAxisID:'y', order:2 },
+          { type:'bar',  label:'Fast-Flux threshold', data:thresh, backgroundColor:'rgba(163,45,45,0.10)', borderColor:'rgba(163,45,45,0.35)', borderWidth:1, barThickness:'flex', yAxisID:'y', order:3 }
+        ]
+      },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        animation: { duration: 400 },
+        interaction:{ mode:'index', intersect:false },
+        plugins:{
+          legend:{ display:false },
+          tooltip:{
+            backgroundColor: isDark?'#262624':'#fff',
+            titleColor:textColor, bodyColor:isDark?'#f0f0ec':'#1c1c1a',
+            borderColor:isDark?'rgba(255,255,255,0.15)':'rgba(0,0,0,0.12)', borderWidth:0.5, padding:10,
+            callbacks:{ label: ctx => {
+              if (ctx.dataset.label==='Fast-Flux threshold') return null;
+              if (ctx.dataset.label==='Avg TTL (×0.01s)') return `  Avg TTL: ${Math.round(ctx.raw*100)}s`;
+              return `  Unique IPs: ${ctx.raw}`;
+            }}
+          }
+        },
+        scales:{
+          x:{ ticks:{ color:textColor, font:{size:11}, maxTicksLimit:12, autoSkip:true }, grid:{ color:gridColor } },
+          y:{ min:0, ticks:{ color:textColor, font:{size:11}, stepSize:1 }, grid:{ color:gridColor }, title:{ display:true, text:'Unique IPs', color:textColor, font:{size:11} } }
+        }
+      }
+    });
+  } catch {
+    document.getElementById('chartEmpty').style.display = 'flex';
+    document.getElementById('chartEmpty').innerHTML =
+      '<i class="ti ti-alert-triangle" style="font-size:28px;"></i><span>Failed to load chart data</span>';
+  }
+  isLoadingChart = false;
+}
+
+// ── leaderboard — update values in place ──────────────────────────────────────
+function buildLeaderboard() {
+  if (!topDomains.length) {
+    document.getElementById('leaderBody').innerHTML = '<tr><td colspan="6" class="empty">No data yet</td></tr>';
+    return;
+  }
+  const maxIPs = Math.max(...topDomains.map(d => d.unique_ips_1h || 0), 1);
+  // Always rebuild leaderboard (it's a table, fast, and not animated)
+  document.getElementById('leaderBody').innerHTML = topDomains.map((d,i) => {
+    const ips = d.unique_ips_1h || 0;
+    const pct = Math.round((ips / maxIPs) * 100);
+    const sev = d.severity || 'low';
+    const col = severityColor(sev);
+    return `
+    <tr class="clickable" onclick="selectDomain(${d.id},'${d.domain}',${!!d.is_fast_flux})">
+      <td style="color:var(--text-tertiary);font-size:12px;">${i+1}</td>
+      <td>
+        <div style="font-size:13px;font-weight:500;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${d.domain}">${d.domain}</div>
+        <div style="font-size:11px;color:var(--text-tertiary);">${d.source}</div>
+      </td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div class="mini-bar"><div class="mini-fill" style="width:${pct}%;background:${col}"></div></div>
+          <span style="font-size:12px;font-weight:500;color:${col}">${ips}</span>
+        </div>
+      </td>
+      <td style="font-size:12px;">${d.avg_ttl ? Math.round(d.avg_ttl)+'s' : '—'}</td>
+      <td style="font-size:12px;font-weight:500;color:${col}">${d.score??'—'}</td>
+      <td>${d.is_fast_flux?'<span class="badge flux">Flux</span>':`<span class="badge ${sev}">${sev}</span>`}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ── heatmap — only build once, update cells on refresh ───────────────────────
+let heatmapBuilt = false;
+
+async function buildHeatmap(forceRebuild = false) {
+  const domains = topDomains.slice(0, 8);
+  if (!domains.length) {
+    document.getElementById('heatmapWrap').innerHTML = '<div class="empty">No data yet</div>';
+    return;
+  }
+
+  const seriesData = [];
+  for (const d of domains) {
+    try {
+      const r = await apiFetch(`/api/domains/${d.id}/rotation?hours=6&bucket_minutes=30`);
+      seriesData.push({ domain: d.domain, series: r.series || [] });
+    } catch { seriesData.push({ domain: d.domain, series: [] }); }
+  }
+
+  const allBuckets = [...new Set(seriesData.flatMap(s => s.series.map(b => b.bucket)))].sort();
+  const maxIPs     = Math.max(...seriesData.flatMap(s => s.series.map(b => b.unique_ips || 0)), 1);
+
+  if (!allBuckets.length) {
+    document.getElementById('heatmapWrap').innerHTML = '<div class="empty">No rotation data in last 6h</div>';
+    return;
+  }
+
+  const buckets      = allBuckets.slice(-12);
+  const bucketLabels = buckets.map(b => {
+    const d = new Date(b + 'Z');
+    return `${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
+  });
+
+  if (!heatmapBuilt || forceRebuild) {
+    let html = `<div class="heatmap">
+      <div class="heatmap-row" style="margin-bottom:2px;">
+        <div class="heatmap-label"></div>
+        <div class="heatmap-cells">
+          ${bucketLabels.map(l=>`<div style="flex:1;min-width:8px;font-size:9px;color:var(--text-tertiary);text-align:center;">${l}</div>`).join('')}
+        </div>
+      </div>`;
+    for (const s of seriesData) {
+      const ipByBucket = {};
+      s.series.forEach(b => { ipByBucket[b.bucket] = b.unique_ips || 0; });
+      html += `
+      <div class="heatmap-row">
+        <div class="heatmap-label" title="${s.domain}">${s.domain.split('.')[0]}</div>
+        <div class="heatmap-cells">
+          ${buckets.map(b => {
+            const ips = ipByBucket[b] || 0;
+            return `<div class="heatmap-cell ${hmClass(ips,maxIPs)}" data-tip="${ips} IPs at ${b.slice(11,16)}"></div>`;
+          }).join('')}
+        </div>
+      </div>`;
+    }
+    html += '</div>';
+    document.getElementById('heatmapWrap').innerHTML = html;
+    heatmapBuilt = true;
+  } else {
+    // Update cell classes in place — zero flicker
+    const rows = document.querySelectorAll('#heatmapWrap .heatmap-row');
+    seriesData.forEach((s, ri) => {
+      const ipByBucket = {};
+      s.series.forEach(b => { ipByBucket[b.bucket] = b.unique_ips || 0; });
+      const cells = rows[ri + 1]?.querySelectorAll('.heatmap-cell');
+      if (!cells) return;
+      buckets.forEach((b, ci) => {
+        const ips  = ipByBucket[b] || 0;
+        const cls  = hmClass(ips, maxIPs);
+        cells[ci].className = `heatmap-cell ${cls}`;
+        cells[ci].dataset.tip = `${ips} IPs at ${b.slice(11,16)}`;
+      });
+    });
+  }
+}
+
+// ── silent background refresh — never touches chart or overview DOM ────────────
+async function silentRefresh() {
+  await loadOverview();           // updates numbers in place if domain list unchanged
+  if (selectedDomainId) {
+    await loadRotationChart();    // updates chart.js data with update('none') — no flash
+  }
+  await buildHeatmap();           // updates cell classes in place
+  document.getElementById('lastUpdated').textContent =
+    'Updated ' + new Date().toLocaleTimeString();
+}
+
+async function refreshAll() { await silentRefresh(); }
+
+// ── boot ──────────────────────────────────────────────────────────────────────
+(async function init() {
+  await loadOverview(true);
+  await buildHeatmap(true);
+  if (topDomains.length) {
+    selectDomain(topDomains[0].id, topDomains[0].domain, !!topDomains[0].is_fast_flux);
+  }
+  document.getElementById('lastUpdated').textContent =
+    'Updated ' + new Date().toLocaleTimeString();
+  setInterval(silentRefresh, 60000);
+})();
+</script>
+</body>
+</html>

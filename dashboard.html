@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FluxGuard — Fast-Flux Detection Platform</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css" />
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg-primary: #ffffff;
+    --bg-secondary: #f5f5f4;
+    --bg-tertiary: #edede9;
+    --text-primary: #1c1c1a;
+    --text-secondary: #6b6b67;
+    --text-tertiary: #9b9b97;
+    --border-light: rgba(0,0,0,0.10);
+    --border-mid:   rgba(0,0,0,0.18);
+    --accent:       #0C447C;
+    --accent-hover: #185FA5;
+    --red:    #A32D2D; --red-bg:    #FCEBEB;
+    --amber:  #854F0B; --amber-bg:  #FAEEDA;
+    --blue:   #185FA5; --blue-bg:   #E6F1FB;
+    --green:  #3B6D11; --green-bg:  #EAF3DE;
+    --purple: #3C3489; --purple-bg: #EEEDFE;
+    --radius-md: 8px; --radius-lg: 12px;
+    --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg-primary: #1c1c1a; --bg-secondary: #262624; --bg-tertiary: #2e2e2c;
+      --text-primary: #f0f0ec; --text-secondary: #a0a09c; --text-tertiary: #70706c;
+      --border-light: rgba(255,255,255,0.10); --border-mid: rgba(255,255,255,0.18);
+      --red-bg:#501313; --amber-bg:#412402; --blue-bg:#042C53; --green-bg:#173404; --purple-bg:#26215C;
+    }
+  }
+
+  body { font-family: var(--font); font-size: 14px; color: var(--text-primary); background: var(--bg-tertiary); min-height: 100vh; }
+
+  /* ── Layout ── */
+  .topbar { background: var(--bg-primary); border-bottom: 0.5px solid var(--border-light); padding: 0 1.5rem; height: 56px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand-icon { width: 30px; height: 30px; background: var(--accent); border-radius: 7px; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 16px; }
+  .brand-name { font-size: 15px; font-weight: 500; }
+  .brand-sub  { font-size: 11px; color: var(--text-secondary); }
+  .nav-links { display: flex; gap: 4px; margin-left: 10px; }
+  .nav-link { padding: 6px 12px; border-radius: var(--radius-md); font-size: 13px; color: var(--text-secondary); text-decoration: none; display: flex; align-items: center; gap: 6px; transition: background .15s, color .15s; }
+  .nav-link:hover { background: var(--bg-secondary); color: var(--text-primary); }
+  .nav-link.active { background: var(--blue-bg); color: var(--blue); font-weight: 500; }
+  .topbar-right { display: flex; align-items: center; gap: 10px; }
+  .engine-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary); padding: 4px 12px; border-radius: 20px; border: 0.5px solid var(--border-light); }
+  .pulse { width: 7px; height: 7px; border-radius: 50%; background: #3B6D11; animation: pulse 2s infinite; }
+  .pulse.offline { background: #A32D2D; animation: none; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 13px; border-radius: var(--radius-md); border: 0.5px solid var(--border-mid); background: var(--bg-primary); color: var(--text-primary); cursor: pointer; font-size: 13px; font-family: var(--font); transition: background .15s; }
+  .btn:hover { background: var(--bg-secondary); }
+  .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+  .btn.danger { border-color: var(--red); color: var(--red); }
+  .btn.danger:hover { background: var(--red-bg); }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+
+  .page { max-width: 1280px; margin: 0 auto; padding: 1.25rem 1.5rem 3rem; }
+
+  /* ── Metric cards ── */
+  .metrics { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 1.25rem; }
+  .metric { background: var(--bg-secondary); border-radius: var(--radius-md); padding: 14px 16px; }
+  .metric-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 5px; display: flex; align-items: center; gap: 5px; }
+  .metric-val { font-size: 22px; font-weight: 500; }
+  .metric-sub { font-size: 11px; color: var(--text-tertiary); margin-top: 3px; }
+  .c-red    { color: var(--red); }
+  .c-amber  { color: var(--amber); }
+  .c-green  { color: var(--green); }
+  .c-blue   { color: var(--blue); }
+
+  /* ── Cards ── */
+  .card { background: var(--bg-primary); border: 0.5px solid var(--border-light); border-radius: var(--radius-lg); overflow: hidden; }
+  .card-header { padding: 13px 16px; border-bottom: 0.5px solid var(--border-light); display: flex; align-items: center; justify-content: space-between; }
+  .card-title { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 7px; color: var(--text-primary); }
+  .card-title i { color: var(--text-secondary); font-size: 16px; }
+
+  /* ── Main grid ── */
+  .main-grid { display: grid; grid-template-columns: 1fr 310px; gap: 14px; margin-bottom: 14px; }
+  .bottom-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+
+  /* ── Table ── */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 9px 14px; font-size: 12px; font-weight: 500; color: var(--text-secondary); border-bottom: 0.5px solid var(--border-light); white-space: nowrap; }
+  td { padding: 10px 14px; border-bottom: 0.5px solid var(--border-light); vertical-align: middle; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--bg-secondary); cursor: pointer; }
+  .domain-name { font-weight: 500; }
+  .domain-src  { font-size: 11px; color: var(--text-tertiary); margin-top: 2px; }
+
+  .risk-row { display: flex; align-items: center; gap: 7px; }
+  .risk-bar { flex: 1; height: 5px; border-radius: 3px; background: var(--bg-secondary); overflow: hidden; min-width: 60px; }
+  .risk-fill { height: 100%; border-radius: 3px; transition: width .4s; }
+  .risk-num { font-size: 12px; font-weight: 500; min-width: 24px; text-align: right; }
+
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 500; }
+  .badge.critical { background: var(--red-bg);    color: var(--red); }
+  .badge.high     { background: var(--amber-bg);  color: var(--amber); }
+  .badge.medium   { background: var(--blue-bg);   color: var(--blue); }
+  .badge.low      { background: var(--green-bg);  color: var(--green); }
+  .badge.flux     { background: var(--purple-bg); color: var(--purple); }
+  .badge.queued   { background: var(--bg-secondary); color: var(--text-secondary); }
+
+  .ttl-chip { font-size: 11px; padding: 2px 7px; border-radius: 4px; font-weight: 500; }
+  .ttl-low  { background: var(--red-bg);   color: var(--red); }
+  .ttl-mid  { background: var(--amber-bg); color: var(--amber); }
+  .ttl-ok   { background: var(--green-bg); color: var(--green); }
+
+  /* ── Alerts feed ── */
+  .feed-item { padding: 11px 14px; border-bottom: 0.5px solid var(--border-light); display: flex; gap: 10px; cursor: pointer; transition: background .1s; }
+  .feed-item:last-child { border-bottom: none; }
+  .feed-item:hover { background: var(--bg-secondary); }
+  .feed-item.acked { opacity: .5; }
+  .feed-icon { width: 28px; height: 28px; border-radius: 6px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 14px; margin-top: 1px; }
+  .fi-critical { background: var(--red-bg);    color: var(--red); }
+  .fi-high     { background: var(--amber-bg);  color: var(--amber); }
+  .fi-medium   { background: var(--blue-bg);   color: var(--blue); }
+  .fi-low      { background: var(--green-bg);  color: var(--green); }
+  .feed-domain { font-size: 13px; font-weight: 500; }
+  .feed-desc   { font-size: 12px; color: var(--text-secondary); margin-top: 2px; line-height: 1.4; }
+  .feed-time   { font-size: 11px; color: var(--text-tertiary); margin-top: 4px; }
+
+  /* ── Geo list ── */
+  .geo-item { padding: 9px 14px; display: flex; align-items: center; gap: 10px; border-bottom: 0.5px solid var(--border-light); }
+  .geo-item:last-child { border-bottom: none; }
+  .geo-flag { font-size: 18px; width: 26px; text-align: center; }
+  .geo-info { flex: 1; }
+  .geo-country { font-size: 13px; font-weight: 500; }
+  .geo-detail  { font-size: 11px; color: var(--text-secondary); }
+  .geo-bar-wrap { width: 70px; height: 5px; background: var(--bg-secondary); border-radius: 3px; overflow: hidden; }
+  .geo-bar { height: 100%; border-radius: 3px; background: var(--accent); }
+  .geo-pct { font-size: 12px; color: var(--text-secondary); min-width: 30px; text-align: right; }
+
+  /* ── IP table ── */
+  .ip-row td { padding: 7px 14px; font-size: 12px; }
+
+  /* ── Tabs ── */
+  .tabs { display: flex; border-bottom: 0.5px solid var(--border-light); }
+  .tab  { padding: 10px 15px; font-size: 13px; cursor: pointer; color: var(--text-secondary); border-bottom: 2px solid transparent; margin-bottom: -0.5px; transition: color .15s; }
+  .tab:hover { color: var(--text-primary); }
+  .tab.active { color: var(--text-primary); border-bottom-color: var(--accent); }
+
+  /* ── Filters ── */
+  .filter-select { border: 0.5px solid var(--border-light); border-radius: var(--radius-md); padding: 4px 8px; font-size: 12px; background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-family: var(--font); }
+
+  /* ── Modal ── */
+  .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 200; align-items: center; justify-content: center; }
+  .modal-backdrop.open { display: flex; }
+  .modal { background: var(--bg-primary); border: 0.5px solid var(--border-mid); border-radius: var(--radius-lg); padding: 1.5rem; width: 420px; max-width: 95vw; }
+  .modal-title { font-size: 15px; font-weight: 500; margin-bottom: 1rem; display: flex; align-items: center; gap: 8px; }
+  .form-group { margin-bottom: 10px; }
+  .form-label { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; display: block; }
+  .form-input, .form-select { width: 100%; padding: 8px 11px; border: 0.5px solid var(--border-mid); border-radius: var(--radius-md); font-size: 13px; background: var(--bg-secondary); color: var(--text-primary); font-family: var(--font); }
+  .form-input:focus, .form-select:focus { outline: none; border-color: var(--accent); }
+  .modal-actions { display: flex; gap: 8px; margin-top: 1rem; }
+  .modal-actions .btn { flex: 1; justify-content: center; }
+
+  /* ── Detail panel ── */
+  .detail-panel { display: none; position: fixed; inset: 0; z-index: 100; }
+  .detail-panel.open { display: flex; }
+  .detail-overlay { position: absolute; inset: 0; background: rgba(0,0,0,.3); }
+  .detail-drawer { position: absolute; right: 0; top: 0; bottom: 0; width: 520px; max-width: 95vw; background: var(--bg-primary); border-left: 0.5px solid var(--border-mid); overflow-y: auto; display: flex; flex-direction: column; }
+  .detail-header { padding: 1rem 1.25rem; border-bottom: 0.5px solid var(--border-light); display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; background: var(--bg-primary); z-index: 10; }
+  .detail-body { padding: 1rem 1.25rem; flex: 1; }
+  .detail-section { margin-bottom: 1.25rem; }
+  .detail-section-title { font-size: 12px; font-weight: 500; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
+  .stat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stat-cell { background: var(--bg-secondary); border-radius: var(--radius-md); padding: 10px 12px; }
+  .stat-label { font-size: 11px; color: var(--text-tertiary); margin-bottom: 3px; }
+  .stat-val   { font-size: 17px; font-weight: 500; }
+
+  /* ── Empty / loading states ── */
+  .empty { padding: 2rem; text-align: center; color: var(--text-tertiary); font-size: 13px; }
+  .spinner { display: inline-block; width: 18px; height: 18px; border: 2px solid var(--border-light); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; vertical-align: middle; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: var(--bg-primary); border: 0.5px solid var(--border-mid); border-radius: var(--radius-md); padding: 10px 16px; font-size: 13px; box-shadow: 0 4px 16px rgba(0,0,0,.12); z-index: 999; display: none; max-width: 320px; }
+  .toast.show { display: block; }
+
+  /* ── Responsive ── */
+  @media (max-width: 900px) {
+    .metrics { grid-template-columns: repeat(2,1fr); }
+    .main-grid, .bottom-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Topbar ── -->
+<nav class="topbar">
+  <div style="display:flex;align-items:center;gap:16px;">
+    <div class="brand">
+      <div class="brand-icon"><i class="ti ti-radar" aria-hidden="true"></i></div>
+      <div>
+        <div class="brand-name">FluxGuard</div>
+        <div class="brand-sub">Fast-Flux Detection Platform</div>
+      </div>
+    </div>
+    <div class="nav-links">
+      <a class="nav-link active" href="#"><i class="ti ti-layout-dashboard" aria-hidden="true"></i> Dashboard</a>
+      <a class="nav-link" href="rotation_chart.html"><i class="ti ti-chart-line" aria-hidden="true"></i> DNS Charts</a>
+    </div>
+  </div>
+  <div class="topbar-right">
+    <div class="engine-status">
+      <div class="pulse" id="engineDot"></div>
+      <span id="engineLabel">Connecting…</span>
+    </div>
+    <button class="btn" onclick="triggerFeedRefresh()" title="Refresh phishing feeds">
+      <i class="ti ti-refresh" aria-hidden="true"></i> Refresh feeds
+    </button>
+    <button class="btn" onclick="openSettingsModal()" title="Alert rules and API settings">
+      <i class="ti ti-settings" aria-hidden="true"></i> Settings
+    </button>
+    <button class="btn primary" onclick="openAddModal()">
+      <i class="ti ti-plus" aria-hidden="true"></i> Add domain
+    </button>
+  </div>
+</nav>
+
+<main class="page">
+
+  <!-- ── Metric cards ── -->
+  <section class="metrics" aria-label="Summary metrics">
+    <div class="metric">
+      <div class="metric-label"><i class="ti ti-alert-triangle" aria-hidden="true"></i> Critical threats</div>
+      <div class="metric-val c-red" id="mCritical">—</div>
+      <div class="metric-sub" id="mCriticalSub">Loading…</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label"><i class="ti ti-refresh" aria-hidden="true"></i> Fast-Flux confirmed</div>
+      <div class="metric-val c-amber" id="mFlux">—</div>
+      <div class="metric-sub" id="mFluxSub">Loading…</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label"><i class="ti ti-clock" aria-hidden="true"></i> Low TTL domains</div>
+      <div class="metric-val c-amber" id="mLowTTL">—</div>
+      <div class="metric-sub">TTL &lt; 300s flagged</div>
+    </div>
+    <div class="metric">
+      <div class="metric-label"><i class="ti ti-eye" aria-hidden="true"></i> Monitored</div>
+      <div class="metric-val c-blue" id="mTotal">—</div>
+      <div class="metric-sub" id="mAlerts">Loading…</div>
+    </div>
+  </section>
+
+  <!-- ── Main grid ── -->
+  <div class="main-grid">
+
+    <!-- Domains table -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><i class="ti ti-list-search" aria-hidden="true"></i> Monitored domains</div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <select class="filter-select" id="riskFilter" onchange="applyFilter()">
+            <option value="all">All risk levels</option>
+            <option value="critical">Critical</option>
+            <option value="high">High</option>
+            <option value="medium">Medium</option>
+            <option value="low">Low</option>
+          </select>
+          <button class="btn" onclick="loadDomains()" title="Refresh"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+        </div>
+      </div>
+      <div class="tabs">
+        <div class="tab active" data-tab="all"    onclick="switchTab(this,'all')">All domains</div>
+        <div class="tab"        data-tab="flux"   onclick="switchTab(this,'flux')">Fast-Flux confirmed</div>
+        <div class="tab"        data-tab="phish"  onclick="switchTab(this,'phish')">Phishing feeds</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Domain</th>
+              <th>Risk score</th>
+              <th>Severity</th>
+              <th>IPs / hr</th>
+              <th>Avg TTL</th>
+              <th>Last checked</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="domainBody">
+            <tr><td colspan="7" class="empty"><span class="spinner"></span>Loading domains…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Alerts feed -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><i class="ti ti-bell-ringing" aria-hidden="true"></i> Live alerts</div>
+        <button class="btn" onclick="loadAlerts()" title="Refresh"><i class="ti ti-refresh" aria-hidden="true"></i></button>
+      </div>
+      <div id="alertFeed"><div class="empty"><span class="spinner"></span>Loading…</div></div>
+    </div>
+
+  </div>
+
+  <!-- ── Bottom grid ── -->
+  <div class="bottom-grid">
+
+    <!-- Geo distribution -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><i class="ti ti-map-pin" aria-hidden="true"></i> Geographic IP distribution</div>
+      </div>
+      <div id="geoList"><div class="empty">No geo data yet</div></div>
+    </div>
+
+    <!-- Recent IPs -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><i class="ti ti-server" aria-hidden="true"></i> Recent IPs — all domains</div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>IP address</th><th>Country</th><th>ASN</th><th>TTL</th></tr></thead>
+          <tbody id="ipBody"><tr><td colspan="4" class="empty">No data</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<!-- ── Add domain modal ── -->
+<div class="modal-backdrop" id="addModal" onclick="if(event.target===this)closeAddModal()">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="addModalTitle">
+    <div class="modal-title"><i class="ti ti-plus" aria-hidden="true"></i><span id="addModalTitle">Add domain to monitor</span></div>
+    <div class="form-group">
+      <label class="form-label" for="newDomainInput">Domain name</label>
+      <input class="form-input" id="newDomainInput" type="text" placeholder="e.g. suspicious-login.net" autocomplete="off" />
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="newDomainSource">Source</label>
+      <select class="form-select" id="newDomainSource">
+        <option value="manual">Manual entry</option>
+        <option value="openphish">OpenPhish</option>
+        <option value="phishtank">PhishTank</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="newDomainPriority">Monitoring priority</label>
+      <select class="form-select" id="newDomainPriority">
+        <option value="standard">Standard (5 min interval)</option>
+        <option value="high">High priority (1 min interval)</option>
+        <option value="passive">Passive watch (30 min interval)</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeAddModal()">Cancel</button>
+      <button class="btn primary" onclick="submitAddDomain()" id="addSubmitBtn">Start monitoring</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Settings modal ── -->
+<div class="modal-backdrop" id="settingsModal" onclick="if(event.target===this)closeSettingsModal()">
+  <div class="modal" style="width: 500px;" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+    <div class="modal-title"><i class="ti ti-settings" aria-hidden="true"></i><span id="settingsModalTitle">Alert Rules & Configuration</span></div>
+    
+    <div style="max-height: 400px; overflow-y: auto; padding-right: 5px; text-align: left;">
+      <!-- Section: API Keys -->
+      <div style="font-size: 11px; font-weight: bold; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 8px; border-bottom: 1px solid var(--border-light); padding-bottom: 4px;">API Integration Keys</div>
+      <div class="form-group">
+        <label class="form-label" for="vtKeyInput">VirusTotal API Key</label>
+        <input class="form-input" id="vtKeyInput" type="password" placeholder="VT API Key" autocomplete="off" />
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="abuseKeyInput">AbuseIPDB API Key</label>
+        <input class="form-input" id="abuseKeyInput" type="password" placeholder="AbuseIPDB API Key" autocomplete="off" />
+      </div>
+
+      <!-- Section: Detection Thresholds -->
+      <div style="font-size: 11px; font-weight: bold; text-transform: uppercase; color: var(--text-secondary); margin-top: 15px; margin-bottom: 8px; border-bottom: 1px solid var(--border-light); padding-bottom: 4px;">Fast-Flux Thresholds</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <div class="form-group">
+          <label class="form-label" for="ttlThresholdInput">Max TTL Threshold (s)</label>
+          <input class="form-input" id="ttlThresholdInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ipThresholdInput">Min IPs / Hour</label>
+          <input class="form-input" id="ipThresholdInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="geoThresholdInput">Min Countries</label>
+          <input class="form-input" id="geoThresholdInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="windowHoursInput">IP Rolling Window (h)</label>
+          <input class="form-input" id="windowHoursInput" type="number" />
+        </div>
+      </div>
+
+      <!-- Section: Weights -->
+      <div style="font-size: 11px; font-weight: bold; text-transform: uppercase; color: var(--text-secondary); margin-top: 15px; margin-bottom: 8px; border-bottom: 1px solid var(--border-light); padding-bottom: 4px;">Risk Weights</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+        <div class="form-group">
+          <label class="form-label" for="wTtlLowInput">TTL Low Weight</label>
+          <input class="form-input" id="wTtlLowInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="wTtlVeryLowInput">TTL Very Low Weight</label>
+          <input class="form-input" id="wTtlVeryLowInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="wIpRotInput">IP Rotation Weight</label>
+          <input class="form-input" id="wIpRotInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="wGeoSpreadInput">Geo Country Weight</label>
+          <input class="form-input" id="wGeoSpreadInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="wVtInput">VirusTotal Hit Weight</label>
+          <input class="form-input" id="wVtInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="wAbuseInput">AbuseIPDB Hit Weight</label>
+          <input class="form-input" id="wAbuseInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="wFeedInput">Phishing Feed Weight</label>
+          <input class="form-input" id="wFeedInput" type="number" />
+        </div>
+      </div>
+
+      <!-- Section: Alerting Levels -->
+      <div style="font-size: 11px; font-weight: bold; text-transform: uppercase; color: var(--text-secondary); margin-top: 15px; margin-bottom: 8px; border-bottom: 1px solid var(--border-light); padding-bottom: 4px;">Alert Tiers</div>
+      <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px;">
+        <div class="form-group">
+          <label class="form-label" for="critAlertInput">Critical Score</label>
+          <input class="form-input" id="critAlertInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="highAlertInput">High Score</label>
+          <input class="form-input" id="highAlertInput" type="number" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="medAlertInput">Medium Score</label>
+          <input class="form-input" id="medAlertInput" type="number" />
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn" onclick="closeSettingsModal()">Cancel</button>
+      <button class="btn primary" onclick="submitSettings()" id="settingsSubmitBtn">Save Configuration</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Domain detail drawer ── -->
+<div class="detail-panel" id="detailPanel">
+  <div class="detail-overlay" onclick="closeDetail()"></div>
+  <aside class="detail-drawer" aria-label="Domain detail">
+    <div class="detail-header">
+      <div>
+        <div style="font-size:15px;font-weight:500;" id="detailDomain">—</div>
+        <div style="font-size:12px;color:var(--text-secondary);" id="detailSource">—</div>
+      </div>
+      <div style="display:flex;gap:8px;">
+        <button class="btn" onclick="downloadReport()" id="detailReportBtn" title="Download PDF Incident Report"><i class="ti ti-download" aria-hidden="true"></i> PDF Report</button>
+        <button class="btn" onclick="analyzeDetail()" id="detailAnalyzeBtn" title="Force analysis run"><i class="ti ti-wand" aria-hidden="true"></i> Analyze now</button>
+        <button class="btn danger" onclick="deleteDetail()" title="Remove from monitoring"><i class="ti ti-trash" aria-hidden="true"></i></button>
+        <button class="btn" onclick="closeDetail()"><i class="ti ti-x" aria-hidden="true"></i></button>
+      </div>
+    </div>
+    <div class="detail-body">
+      <div class="detail-section">
+        <div class="detail-section-title">Risk snapshot</div>
+        <div class="stat-grid" id="detailStats"><div class="empty">No data yet</div></div>
+      </div>
+      <div class="detail-section">
+        <div class="detail-section-title">Score trend (last 20 runs)</div>
+        <div style="position:relative;height:140px;"><canvas id="detailChart" role="img" aria-label="Risk score trend over time"></canvas></div>
+      </div>
+      <div class="detail-section">
+        <div class="detail-section-title">Recent IPs (last hour)</div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>IP</th><th>Country</th><th>ASN</th><th>TTL</th></tr></thead>
+            <tbody id="detailIPs"><tr><td colspan="4" class="empty">No data</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </aside>
+</div>
+
+<!-- ── Toast ── -->
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const API = window.location.protocol === 'file:' ? 'http://localhost:8000' : window.location.origin;
+let allDomains = [];
+let currentTab = 'all';
+let detailDomainId = null;
+let detailChartInstance = null;
+let refreshTimer = null;
+
+const FLAG_MAP = {
+  'China':'🇨🇳','Russia':'🇷🇺','United States':'🇺🇸','Romania':'🇷🇴','Ukraine':'🇺🇦',
+  'Brazil':'🇧🇷','Nigeria':'🇳🇬','Germany':'🇩🇪','India':'🇮🇳','France':'🇫🇷',
+  'Netherlands':'🇳🇱','United Kingdom':'🇬🇧','Canada':'🇨🇦','Singapore':'🇸🇬','Japan':'🇯🇵',
+  'South Korea':'🇰🇷','Vietnam':'🇻🇳','Mexico':'🇲🇽','Turkey':'🇹🇷','Iran':'🇮🇷',
+};
+
+function flag(country) { return FLAG_MAP[country] || '🌐'; }
+
+function timeAgo(isoStr) {
+  if (!isoStr) return '—';
+  const targetStr = isoStr.endsWith('Z') ? isoStr : isoStr + 'Z';
+  const diff = Math.floor((Date.now() - new Date(targetStr)) / 1000);
+  if (diff < 60)   return diff + 's ago';
+  if (diff < 3600) return Math.floor(diff/60) + 'm ago';
+  if (diff < 86400)return Math.floor(diff/3600) + 'h ago';
+  return Math.floor(diff/86400) + 'd ago';
+}
+
+function severityColor(sev) {
+  return {critical:'#A32D2D',high:'#854F0B',medium:'#185FA5',low:'#3B6D11'}[sev] || '#888';
+}
+
+function ttlClass(ttl) {
+  if (!ttl || ttl === 0) return '';
+  if (ttl < 200)  return 'ttl-low';
+  if (ttl < 600)  return 'ttl-mid';
+  return 'ttl-ok';
+}
+
+function toast(msg, isError=false) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.style.borderLeftColor = isError ? 'var(--red)' : 'var(--green)';
+  el.style.borderLeftWidth = '3px';
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 3500);
+}
+
+async function apiFetch(path, opts={}) {
+  const res = await fetch(API + path, opts);
+  if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+  return res.json();
+}
+
+// ── Engine status ──────────────────────────────────────────────────────────────
+async function checkEngine() {
+  try {
+    const data = await apiFetch('/api/engine/status');
+    const dot   = document.getElementById('engineDot');
+    const label = document.getElementById('engineLabel');
+    dot.classList.remove('offline');
+    label.textContent = `Engine active — ${data.active_threads} threads`;
+  } catch {
+    // Only show offline if fetch actually fails — don't flicker on slow response
+    const dot   = document.getElementById('engineDot');
+    const label = document.getElementById('engineLabel');
+    if (!label.textContent.includes('Engine active')) {
+      dot.classList.add('offline');
+      label.textContent = 'Backend offline';
+    }
+  }
+}
+
+// ── Dashboard summary ─────────────────────────────────────────────────────────
+async function loadSummary() {
+  try {
+    const d = await apiFetch('/api/dashboard');
+    document.getElementById('mCritical').textContent   = d.critical_threats ?? 0;
+    document.getElementById('mCriticalSub').textContent = `${d.flux_confirmed ?? 0} Fast-Flux confirmed`;
+    document.getElementById('mFlux').textContent       = d.flux_confirmed ?? 0;
+    document.getElementById('mFluxSub').textContent    = 'domains with botnet pattern';
+    document.getElementById('mLowTTL').textContent     = d.low_ttl_domains ?? 0;
+    document.getElementById('mTotal').textContent      = d.total_monitored ?? 0;
+    document.getElementById('mAlerts').textContent     = `${d.unacknowledged_alerts ?? 0} unacknowledged alerts`;
+  } catch { /* silent */ }
+}
+
+// ── Domains ───────────────────────────────────────────────────────────────────
+async function loadDomains() {
+  try {
+    allDomains = await apiFetch('/api/domains');
+    renderDomains();
+    buildGeoFromDomains();
+    buildIPsFromDomains();
+  } catch(e) {
+    document.getElementById('domainBody').innerHTML =
+      `<tr><td colspan="7" class="empty">Could not reach backend — is the server running?</td></tr>`;
+  }
+}
+
+function applyFilter() { renderDomains(); }
+
+function switchTab(el, tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  currentTab = tab;
+  renderDomains();
+}
+
+function renderDomains() {
+  const filter = document.getElementById('riskFilter').value;
+  let list = allDomains;
+
+  if (currentTab === 'flux')  list = list.filter(d => d.latest_risk?.is_fast_flux);
+  if (currentTab === 'phish') list = list.filter(d => d.source === 'openphish' || d.source === 'phishtank');
+  if (filter !== 'all')       list = list.filter(d => (d.latest_risk?.severity || 'low') === filter);
+
+  if (!list.length) {
+    document.getElementById('domainBody').innerHTML =
+      `<tr><td colspan="7" class="empty">No domains match this filter</td></tr>`;
+    return;
+  }
+
+  document.getElementById('domainBody').innerHTML = list.map(d => {
+    const r   = d.latest_risk;
+    const sev = r?.severity || 'low';
+    const score = r?.score ?? 0;
+    const ips   = r?.unique_ips_1h ?? 0;
+    const ttl   = r?.avg_ttl ?? 0;
+    const isFlux = r?.is_fast_flux;
+    const badgeLabel = isFlux ? 'Fast-Flux' : (sev === 'critical' ? 'Critical' : sev === 'high' ? 'Suspicious' : sev === 'medium' ? 'Watch' : 'Low risk');
+    const badgeCls   = isFlux ? 'flux' : sev;
+    return `
+    <tr onclick="openDetail(${d.id})">
+      <td><div class="domain-name">${d.domain}</div><div class="domain-src">${d.source}</div></td>
+      <td>
+        <div class="risk-row">
+          <div class="risk-bar"><div class="risk-fill" style="width:${score}%;background:${severityColor(sev)}"></div></div>
+          <span class="risk-num" style="color:${severityColor(sev)}">${score}</span>
+        </div>
+      </td>
+      <td><span class="badge ${badgeCls}">${badgeLabel}</span></td>
+      <td style="font-size:12px;">${ips}/hr</td>
+      <td>${ttl ? `<span class="ttl-chip ${ttlClass(ttl)}">${ttl}s</span>` : '—'}</td>
+      <td style="font-size:12px;color:var(--text-secondary);">${timeAgo(d.last_checked)}</td>
+      <td><button class="btn" style="padding:4px 8px;font-size:12px;" onclick="event.stopPropagation();deleteDomain(${d.id},'${d.domain}')"><i class="ti ti-trash" aria-hidden="true"></i></button></td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Geo breakdown built from domain IP data ───────────────────────────────────
+async function buildGeoFromDomains() {
+  try {
+    const geoData = await apiFetch('/api/dashboard/geo?hours=2');
+    const sorted = geoData.slice(0, 7);
+    const max    = sorted[0]?.ip_count || 1;
+
+    if (!sorted.length) {
+      document.getElementById('geoList').innerHTML = '<div class="empty">No geo data yet — waiting for DNS polls</div>';
+      return;
+    }
+
+    document.getElementById('geoList').innerHTML = sorted.map(item => {
+      const country = item.country;
+      const count   = item.ip_count;
+      const pct     = Math.round((count / max) * 100);
+      const doms    = item.domain_count;
+      return `
+      <div class="geo-item">
+        <div class="geo-flag">${flag(country)}</div>
+        <div class="geo-info">
+          <div class="geo-country">${country}</div>
+          <div class="geo-detail">${doms} domain${doms!==1?'s':''} · ${count} IP${count!==1?'s':''}</div>
+        </div>
+        <div class="geo-bar-wrap"><div class="geo-bar" style="width:${pct}%"></div></div>
+        <div class="geo-pct">${pct}%</div>
+      </div>`;
+    }).join('');
+  } catch {
+    document.getElementById('geoList').innerHTML = '<div class="empty">No geo data yet</div>';
+  }
+}
+
+// ── Recent IPs across all domains ─────────────────────────────────────────────
+async function buildIPsFromDomains() {
+  try {
+    const rows = await apiFetch('/api/dashboard/recent-ips?hours=1&limit=20');
+    if (!rows.length) {
+      document.getElementById('ipBody').innerHTML = '<tr><td colspan="4" class="empty">No recent IPs yet</td></tr>';
+      return;
+    }
+
+    document.getElementById('ipBody').innerHTML = rows.map(r => `
+      <tr class="ip-row">
+        <td style="font-family:monospace;">${r.ip_address}</td>
+        <td>${flag(r.country)} ${r.country || '—'}</td>
+        <td style="color:var(--text-secondary);font-size:11px;">${r.asn_org || '—'}</td>
+        <td><span class="ttl-chip ${ttlClass(r.ttl)}">${r.ttl ?? '—'}s</span></td>
+      </tr>`).join('');
+  } catch {
+    document.getElementById('ipBody').innerHTML = '<tr><td colspan="4" class="empty">No recent IPs yet</td></tr>';
+  }
+}
+
+// ── Alerts ────────────────────────────────────────────────────────────────────
+async function loadAlerts() {
+  try {
+    const alerts = await apiFetch('/api/alerts?limit=30');
+    if (!alerts.length) {
+      document.getElementById('alertFeed').innerHTML = '<div class="empty">No alerts yet</div>';
+      return;
+    }
+    const iconMap = {critical:'ti-alert-octagon', high:'ti-alert-triangle', medium:'ti-info-circle', low:'ti-circle-check'};
+    document.getElementById('alertFeed').innerHTML = alerts.map(a => `
+      <div class="feed-item ${a.acknowledged ? 'acked' : ''}" onclick="ackAlert(${a.id}, this)">
+        <div class="feed-icon fi-${a.severity}"><i class="ti ${iconMap[a.severity]||'ti-bell'}" aria-hidden="true"></i></div>
+        <div style="flex:1;">
+          <div class="feed-domain">${a.domain_name || 'System'}</div>
+          <div class="feed-desc">${a.message}</div>
+          <div class="feed-time">${timeAgo(a.created_at)}${a.acknowledged ? ' · acknowledged' : ' · click to acknowledge'}</div>
+        </div>
+      </div>`).join('');
+  } catch {
+    document.getElementById('alertFeed').innerHTML = '<div class="empty">Could not load alerts</div>';
+  }
+}
+
+async function ackAlert(id, el) {
+  try {
+    await apiFetch('/api/alerts/acknowledge', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({alert_id: id}),
+    });
+    el.classList.add('acked');
+    el.querySelector('.feed-time').textContent += ' · acknowledged';
+    loadSummary();
+  } catch { toast('Failed to acknowledge alert', true); }
+}
+
+// ── Add domain ────────────────────────────────────────────────────────────────
+function openAddModal() { document.getElementById('addModal').classList.add('open'); document.getElementById('newDomainInput').focus(); }
+function closeAddModal() { document.getElementById('addModal').classList.remove('open'); document.getElementById('newDomainInput').value = ''; }
+
+async function submitAddDomain() {
+  const domain   = document.getElementById('newDomainInput').value.trim();
+  const source   = document.getElementById('newDomainSource').value;
+  const priority = document.getElementById('newDomainPriority').value;
+  if (!domain) { toast('Please enter a domain name', true); return; }
+
+  const btn = document.getElementById('addSubmitBtn');
+  btn.disabled = true; btn.textContent = 'Adding…';
+
+  try {
+    const res = await apiFetch('/api/domains', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({domain, source, priority}),
+    });
+    closeAddModal();
+    toast(`Monitoring started for ${res.domain}`);
+    loadDomains();
+    loadSummary();
+  } catch(e) {
+    toast(e.message.includes('409') ? 'Domain already exists' : 'Failed to add domain', true);
+  } finally {
+    btn.disabled = false; btn.textContent = 'Start monitoring';
+  }
+}
+
+// ── Delete domain ─────────────────────────────────────────────────────────────
+async function deleteDomain(id, name) {
+  if (!confirm(`Stop monitoring "${name}" and delete all its data?`)) return;
+  try {
+    await apiFetch(`/api/domains/${id}`, {method:'DELETE'});
+    toast(`Removed ${name}`);
+    loadDomains();
+    loadSummary();
+  } catch { toast('Failed to remove domain', true); }
+}
+
+// ── Domain detail drawer ──────────────────────────────────────────────────────
+async function openDetail(id) {
+  detailDomainId = id;
+  document.getElementById('detailPanel').classList.add('open');
+  document.getElementById('detailStats').innerHTML = '<div class="empty"><span class="spinner"></span>Loading…</div>';
+  document.getElementById('detailIPs').innerHTML   = '<tr><td colspan="4" class="empty"><span class="spinner"></span></td></tr>';
+
+  try {
+    const d = await apiFetch(`/api/domains/${id}`);
+    document.getElementById('detailDomain').textContent = d.domain;
+    document.getElementById('detailSource').textContent = `Source: ${d.source} · Priority: ${d.priority}`;
+
+    const r = d.latest_risk;
+    if (r) {
+      const sev = r.severity;
+      document.getElementById('detailStats').innerHTML = `
+        <div class="stat-cell">
+          <div class="stat-label">Risk score</div>
+          <div class="stat-val" style="color:${severityColor(sev)}">${r.score} <span style="font-size:12px;font-weight:400;">${sev}</span></div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Unique IPs (1h)</div>
+          <div class="stat-val">${r.unique_ips_1h}</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Avg TTL</div>
+          <div class="stat-val">${r.avg_ttl}s</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Countries</div>
+          <div class="stat-val">${r.country_count}</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Fast-Flux</div>
+          <div class="stat-val" style="color:${r.is_fast_flux?'var(--red)':'var(--green)'}">${r.is_fast_flux ? 'Yes ⚠' : 'No ✓'}</div>
+        </div>
+        <div class="stat-cell">
+          <div class="stat-label">Feed matched</div>
+          <div class="stat-val">${r.feed_matched ? 'Yes' : 'No'}</div>
+        </div>`;
+    } else {
+      document.getElementById('detailStats').innerHTML = '<div class="empty">No risk data yet — waiting for first analysis run</div>';
+    }
+
+    // Risk trend chart
+    const history = d.risk_history || [];
+    if (history.length && detailChartInstance) { detailChartInstance.destroy(); detailChartInstance = null; }
+    if (history.length) {
+      const labels = history.map(h => h.scored_at.slice(11,16)).reverse();
+      const scores = history.map(h => h.score).reverse();
+      detailChartInstance = new Chart(document.getElementById('detailChart'), {
+        type: 'line',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Risk score', data: scores,
+            borderColor: '#185FA5', backgroundColor: 'rgba(24,95,165,0.08)',
+            borderWidth: 2, pointRadius: 2, fill: true, tension: 0.3,
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { min: 0, max: 100, ticks: { font: { size: 11 } }, grid: { color: 'rgba(128,128,128,0.12)' } },
+            x: { ticks: { font: { size: 10 }, maxTicksLimit: 8 }, grid: { display: false } }
+          }
+        }
+      });
+    } else {
+      document.getElementById('detailChart').getContext('2d').clearRect(0,0,999,999);
+    }
+
+    // Recent IPs
+    const ips = d.recent_ips || [];
+    document.getElementById('detailIPs').innerHTML = ips.length
+      ? ips.map(ip => `<tr class="ip-row">
+          <td style="font-family:monospace;font-size:12px;">${ip.ip_address}</td>
+          <td>${flag(ip.country)} ${ip.country || '—'}</td>
+          <td style="color:var(--text-secondary);font-size:11px;">${ip.asn_org || '—'}</td>
+          <td><span class="ttl-chip ${ttlClass(ip.ttl)}">${ip.ttl ?? '—'}s</span></td>
+        </tr>`).join('')
+      : '<tr><td colspan="4" class="empty">No IPs in last hour</td></tr>';
+
+  } catch(e) {
+    toast('Could not load domain detail', true);
+  }
+}
+
+function closeDetail() {
+  document.getElementById('detailPanel').classList.remove('open');
+  detailDomainId = null;
+}
+
+async function analyzeDetail() {
+  if (!detailDomainId) return;
+  const btn = document.getElementById('detailAnalyzeBtn');
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> Running…';
+  try {
+    await apiFetch(`/api/domains/${detailDomainId}/analyze`, {method:'POST'});
+    toast('Analysis complete');
+    openDetail(detailDomainId);
+    loadSummary();
+    loadAlerts();
+  } catch { toast('Analysis failed', true); }
+  finally { btn.disabled = false; btn.innerHTML = '<i class="ti ti-wand" aria-hidden="true"></i> Analyze now'; }
+}
+
+async function deleteDetail() {
+  const d = allDomains.find(x => x.id === detailDomainId);
+  if (!d) return;
+  closeDetail();
+  await deleteDomain(d.id, d.domain);
+}
+
+// ── Feed refresh ──────────────────────────────────────────────────────────────
+async function triggerFeedRefresh() {
+  try {
+    await apiFetch('/api/feeds/refresh', {method:'POST'});
+    toast('Feed refresh queued — new domains will appear shortly');
+  } catch { toast('Feed refresh failed', true); }
+}
+
+// ── Auto-refresh ──────────────────────────────────────────────────────────────
+function startAutoRefresh() {
+  refreshTimer = setInterval(() => {
+    loadSummary();
+    loadAlerts();
+    loadDomains();
+    checkEngine();
+  }, 60000); // every 60s
+}
+
+// ── Settings modal ────────────────────────────────────────────────────────────
+async function openSettingsModal() {
+  document.getElementById('settingsModal').classList.add('open');
+  try {
+    const s = await apiFetch('/api/settings');
+    document.getElementById('vtKeyInput').value = s.VIRUSTOTAL_API_KEY || '';
+    document.getElementById('abuseKeyInput').value = s.ABUSEIPDB_API_KEY || '';
+    
+    document.getElementById('ttlThresholdInput').value = s.FLUX_TTL_THRESHOLD ?? 300;
+    document.getElementById('ipThresholdInput').value = s.FLUX_IP_ROTATION_THRESHOLD ?? 8;
+    document.getElementById('geoThresholdInput').value = s.FLUX_GEO_COUNTRY_THRESHOLD ?? 3;
+    document.getElementById('windowHoursInput').value = s.FLUX_WINDOW_HOURS ?? 1;
+    
+    document.getElementById('wTtlLowInput').value = s.SCORE_WEIGHT_TTL_LOW ?? 25;
+    document.getElementById('wTtlVeryLowInput').value = s.SCORE_WEIGHT_TTL_VERY_LOW ?? 15;
+    document.getElementById('wIpRotInput').value = s.SCORE_WEIGHT_IP_ROTATION ?? 30;
+    document.getElementById('wGeoSpreadInput').value = s.SCORE_WEIGHT_GEO_SPREAD ?? 20;
+    document.getElementById('wVtInput').value = s.SCORE_WEIGHT_VT_HIT ?? 35;
+    document.getElementById('wAbuseInput').value = s.SCORE_WEIGHT_ABUSEIPDB_HIT ?? 25;
+    document.getElementById('wFeedInput').value = s.SCORE_WEIGHT_FEED_MATCH ?? 20;
+    
+    document.getElementById('critAlertInput').value = s.ALERT_SCORE_CRITICAL ?? 80;
+    document.getElementById('highAlertInput').value = s.ALERT_SCORE_HIGH ?? 60;
+    document.getElementById('medAlertInput').value = s.ALERT_SCORE_MEDIUM ?? 40;
+  } catch {
+    toast('Failed to load settings', true);
+  }
+}
+
+function closeSettingsModal() {
+  document.getElementById('settingsModal').classList.remove('open');
+}
+
+async function submitSettings() {
+  const btn = document.getElementById('settingsSubmitBtn');
+  btn.disabled = true;
+  btn.textContent = 'Saving...';
+  
+  const payload = {
+    VIRUSTOTAL_API_KEY: document.getElementById('vtKeyInput').value.trim(),
+    ABUSEIPDB_API_KEY: document.getElementById('abuseKeyInput').value.trim(),
+    
+    FLUX_TTL_THRESHOLD: parseInt(document.getElementById('ttlThresholdInput').value),
+    FLUX_IP_ROTATION_THRESHOLD: parseInt(document.getElementById('ipThresholdInput').value),
+    FLUX_GEO_COUNTRY_THRESHOLD: parseInt(document.getElementById('geoThresholdInput').value),
+    FLUX_WINDOW_HOURS: parseInt(document.getElementById('windowHoursInput').value),
+    
+    SCORE_WEIGHT_TTL_LOW: parseInt(document.getElementById('wTtlLowInput').value),
+    SCORE_WEIGHT_TTL_VERY_LOW: parseInt(document.getElementById('wTtlVeryLowInput').value),
+    SCORE_WEIGHT_IP_ROTATION: parseInt(document.getElementById('wIpRotInput').value),
+    SCORE_WEIGHT_GEO_SPREAD: parseInt(document.getElementById('wGeoSpreadInput').value),
+    SCORE_WEIGHT_VT_HIT: parseInt(document.getElementById('wVtInput').value),
+    SCORE_WEIGHT_ABUSEIPDB_HIT: parseInt(document.getElementById('wAbuseInput').value),
+    SCORE_WEIGHT_FEED_MATCH: parseInt(document.getElementById('wFeedInput').value),
+    
+    ALERT_SCORE_CRITICAL: parseInt(document.getElementById('critAlertInput').value),
+    ALERT_SCORE_HIGH: parseInt(document.getElementById('highAlertInput').value),
+    ALERT_SCORE_MEDIUM: parseInt(document.getElementById('medAlertInput').value),
+  };
+  
+  try {
+    await apiFetch('/api/settings', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload),
+    });
+    toast('Configuration updated successfully');
+    closeSettingsModal();
+    loadDomains();
+    loadSummary();
+  } catch (e) {
+    toast('Failed to save settings: ' + e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Save Configuration';
+  }
+}
+
+// ── Report Download ────────────────────────────────────────────────────────────
+function downloadReport() {
+  if (!detailDomainId) return;
+  window.open(`${API}/api/domains/${detailDomainId}/report`, '_blank');
+}
+
+// ── Keyboard ──────────────────────────────────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeAddModal(); closeSettingsModal(); closeDetail(); }
+  if ((e.key === 'Enter') && document.getElementById('addModal').classList.contains('open')) submitAddDomain();
+});
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+(async function init() {
+  checkEngine(); // don't await — runs in background
+  await Promise.all([loadSummary(), loadDomains(), loadAlerts()]);
+  startAutoRefresh();
+})();
+</script>
+</body>
+</html>

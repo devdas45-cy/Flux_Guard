@@ -1,0 +1,12 @@
+version: '3.8'
+
+services:
+  fluxguard:
+    build: .
+    container_name: fluxguard
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./db:/app/db
+      - ./logs:/app/logs
+    restart: unless-stopped

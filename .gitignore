@@ -1,0 +1,26 @@
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Databases & local settings config
+db/fluxguard.db
+db/settings.json
+
+# Logs
+logs/
+*.log
+
+# Environments
+.venv/
+venv/
+ENV/
+env/
+
+# IDE configurations
+.vscode/
+.idea/
+
+# OS-specific
+.DS_Store
+Thumbs.db
